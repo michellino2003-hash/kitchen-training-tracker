@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kitchen Training Tracker</title>
+<link rel="stylesheet" href="styles.css">
+</head><body>
+<header class="hdr"><div class="hdr-in">
+ <div class="brand"><div class="logo">KT</div><div><div class="eyebrow">Kitchen crew training</div><div class="htitle" id="hdr-title">Kitchen Training Tracker</div></div></div>
+ <div class="hdr-actions"><span class="sample">Preview: sample data</span><button type="button" class="btn primary sm" id="hdr-add">＋ Add person</button></div>
+</div></header>
+<main class="wrap" id="app"></main>
+<nav class="nav" aria-label="Main">
+ <button type="button" class="tab" data-tab="dashboard"><span>☰</span>Team</button>
+ <button type="button" class="tab" data-tab="week"><span>▦</span>This week</button>
+ <button type="button" class="tab" data-tab="analysis"><span>◔</span>Analysis</button>
+ <button type="button" class="tab" data-tab="add"><span>＋</span>Add person</button>
+</nav>
+<div id="overlay"></div>
+<script src="logic.js"></script>
+<script src="app.js"></script>
+</body></html>
