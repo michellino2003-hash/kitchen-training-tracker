@@ -13,7 +13,7 @@
     { key: "frontClose", name: "Front close", short: "FC", close: true },
     { key: "closing", name: "Closing procedures", short: "CP", close: true }
   ];
-  var TRAINERS = ["Michael Reyes", "Dana Keller", "Chris Palmer"];
+  var TRAINERS = [];
   var PHRASES = [
     "Needs speed during rush", "Ticket times slow", "Food safety reminder given",
     "Station setup incomplete", "Great hustle today", "Ready for sign-off",
@@ -194,53 +194,8 @@
     return { ok: Object.keys(errors).length === 0, errors: errors, name: name };
   }
 
-  /* ---- Sample data (fictional people) ---- */
-  function mk(levels, sinces, notes) {
-    var o = {};
-    ITEMS.forEach(function (it, i) {
-      o[it.key] = { level: levels[i], levelSince: sinces[i] || null, signedOff: null, note: (notes && notes[i]) || "", trainer: "" };
-    });
-    return o;
-  }
-  function hist(entries) { return entries.map(function (e) { return { date: e[0], item: e[1], from: e[2], to: e[3] }; }); }
-
-  function sampleState() {
-    var people = [
-      { id: "p1", name: "Liam Brooks", role: "New hire", startDate: "2026-11-16", trainer: "Michael Reyes",
-        items: mk([4,3,2,1,0,0], [null,"2026-12-02","2026-11-16","2026-12-07"], ["","Needs speed during rush","Ticket times slow",""]),
-        history: hist([["2026-11-20","dishes",0,1],["2026-11-27","dishes",1,2],["2026-12-02","dishes",2,4],["2026-12-02","buns",2,3],["2026-12-07","grill",0,1]]) },
-      { id: "p2", name: "Sofia Reyes", role: "Regular worker", startDate: "2026-11-19", trainer: "Dana Keller",
-        items: mk([4,4,4,3,2,1], [null,null,null,"2026-12-01","2026-11-30","2026-12-08"]),
-        history: hist([["2026-12-01","grill",2,3],["2026-12-08","closing",0,1],["2026-11-30","frontClose",1,2]]) },
-      { id: "p3", name: "Tyler Grant", role: "Regular worker", startDate: "2026-11-28", trainer: "Michael Reyes",
-        items: mk([4,4,3,2,1,0], [null,null,"2026-12-05","2026-11-28","2026-12-09"], ["","","","Needs speed during rush"]),
-        history: hist([["2026-12-05","fryer",2,3],["2026-12-09","frontClose",0,1]]) },
-      { id: "p4", name: "Jordan Ellis", role: "New hire", startDate: "2026-11-30", trainer: "Michael Reyes",
-        items: mk([4,3,2,1,0,0], [null,"2026-12-14","2026-12-04","2026-12-10"]),
-        history: hist([["2026-12-08","buns",1,2],["2026-12-14","buns",2,3],["2026-12-04","fryer",1,2],["2026-12-10","grill",0,1]]) },
-      { id: "p5", name: "Marcus Hale", role: "New hire", startDate: "2026-11-29", trainer: "",
-        items: mk([4,3,2,1,0,0], [null,"2026-12-09","2026-12-06","2026-12-11"]),
-        history: hist([["2026-12-09","buns",2,3],["2026-12-11","grill",0,1]]) },
-      { id: "p6", name: "Owen Carter", role: "New hire", startDate: "2026-12-08", trainer: "Chris Palmer",
-        items: mk([2,1,0,0,0,0], ["2026-12-11","2026-12-14"]),
-        history: hist([["2026-12-08","dishes",0,1],["2026-12-11","dishes",1,2],["2026-12-14","buns",0,1]]) },
-      { id: "p7", name: "Priya Nair", role: "New hire", startDate: "2026-12-10", trainer: "Michael Reyes",
-        items: mk([1,0,0,0,0,0], ["2026-12-10"]),
-        history: hist([["2026-12-10","dishes",0,1]]) },
-      { id: "p8", name: "Ava Martinez", role: "Regular worker", startDate: "2026-11-24", completedDate: "2026-12-14", trainer: "Dana Keller",
-        items: mk([4,4,4,4,4,4], []),
-        history: hist([["2026-12-08","frontClose",3,4],["2026-12-14","closing",3,4]]) }
-    ];
-    people.forEach(function (p) {
-      ITEMS.forEach(function (it) { if (p.items[it.key].level >= 4) p.items[it.key].signedOff = p.completedDate || null; });
-      p.items.frontClose.signedOff = p.id === "p8" ? "2026-12-08" : null;
-      p.items.closing.signedOff = p.id === "p8" ? "2026-12-14" : null;
-      p.notes = [];
-    });
-    people[0].notes = [{ date: "2026-12-11", trainer: "Michael Reyes", item: "fryer", text: "Ticket times slow on breaded items." }];
-    people[3].notes = [{ date: "2026-12-10", trainer: "Michael Reyes", item: "buns", text: "Great hustle today, moving to solo on slow shifts." }];
-    people[7].items.dishes.signedOff = "2026-11-30"; people[7].items.buns.signedOff = "2026-12-03"; people[7].items.fryer.signedOff = "2026-12-05"; people[7].items.grill.signedOff = "2026-12-07";
-    return { version: 1, today: "2026-12-14", trainers: TRAINERS.slice(), settings: Object.assign({}, DEFAULT_SETTINGS), people: people };
+  function blankState() {
+    return { version: 1, trainers: [], settings: Object.assign({}, DEFAULT_SETTINGS), people: [] };
   }
 
   function isValidState(s) {
@@ -264,6 +219,6 @@
     weeksInTraining: weeksInTraining, isFullyTrained: isFullyTrained, overall: overall, overallLabel: overallLabel,
     weeksAtLevel: weeksAtLevel, stall: stall, stallsFor: stallsFor, isStalling: isStalling, isAtRisk: isAtRisk, pace: pace,
     workload: workload, headcount: headcount, avgWeeksToTrained: avgWeeksToTrained, mostStalled: mostStalled,
-    weekStart: weekStart, digest: digest, validatePerson: validatePerson, sampleState: sampleState
+    weekStart: weekStart, digest: digest, validatePerson: validatePerson, blankState: blankState
   };
 });

@@ -2,7 +2,7 @@
 (function () {
   "use strict";
   var K = window.KTT;
-  var KEY = "kitchen-training-tracker-v2";
+  var KEY = "kitchen-training-tracker-v3";
   var app = document.getElementById("app");
   var overlay = document.getElementById("overlay");
 
@@ -18,8 +18,8 @@
         }
       }
       if (raw) loadFailed = true; // saved data exists but is unreadable
-    } catch (e) { loadFailed = true; /* storage unavailable or corrupt: fall back to sample */ }
-    return K.sampleState();
+    } catch (e) { loadFailed = true; /* storage unavailable or corrupt: start blank */ }
+    return K.blankState();
   }
   var loadFailed = false;
   var saveFailed = false;
@@ -30,19 +30,17 @@
     return !saveFailed;
   }
 
-  var ui = { view: "dashboard", personId: null, filter: "all", editId: null, sheet: null, confirmReset: false, confirmDelete: false };
+  var ui = { view: "dashboard", personId: null, filter: "all", editId: null, sheet: null, confirmDelete: false, removeTrainer: null };
   var form = null;
 
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   function initials(n) { return n ? n.split(" ").map(function (x) { return x[0]; }).join("").slice(0, 2).toUpperCase() : "?"; }
   function person(id) { return state.people.filter(function (p) { return p.id === id; })[0]; }
-  // Use the real date, but never earlier than the sample date the preview was built around.
-  var SAMPLE_DATE = "2026-12-14";
-  function today() { var r = K.todayISO(); return r > SAMPLE_DATE ? r : SAMPLE_DATE; }
+  function today() { return K.todayISO(); }
   function S() { return state.settings; }
   var toastTimer = null;
   var undoFn = null;
-  function toast(msg, undo) {
+  function toast(msg, undo, ms) {
     var old = document.getElementById("toast"); if (old) old.remove();
     var warn = saveFailed;
     if (warn) msg = "Couldn't save on this device. Changes may be lost when you close this page.";
@@ -51,7 +49,7 @@
     var s = document.createElement("span"); s.textContent = msg; t.appendChild(s);
     if (undo && !warn) { var b = document.createElement("button"); b.type = "button"; b.className = "toast-undo"; b.setAttribute("data-action", "undo"); b.textContent = "Undo"; t.appendChild(b); }
     document.body.appendChild(t);
-    clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.remove(); undoFn = null; }, warn ? 7000 : undo ? 6000 : 2200);
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.remove(); undoFn = null; }, warn ? 7000 : ms ? ms : undo ? 6000 : 2200);
   }
 
   /* ---------- pieces ---------- */
@@ -149,7 +147,9 @@
       return '<div class="wr ' + (t.overloaded ? "over" : "") + '" data-trainer="' + esc(t.name) + '"><div class="t">' + esc(t.name) + '</div><div class="track"><div class="fill ' + (t.overloaded ? "red" : "blue") + '" style="width:' + (t.count / max * 100) + '%"></div></div>' +
         '<span class="cnt ' + (t.overloaded ? "over" : "") + '" data-count="' + t.count + '">' + t.count + (t.overloaded ? " · Overloaded" : t.count === 1 ? " trainee" : " trainees") + '</span></div>';
     }).join("");
+    if (!w.list.length) rows = '<div class="empty-note" data-empty="trainers">Add trainers in Settings to see who is training whom. <button type="button" class="linkbtn" data-action="open-trainers">Add trainers</button></div>' + rows;
     if (w.unassigned) rows += '<div class="wr" data-trainer="Unassigned"><div class="t">Unassigned</div><div class="track"><div class="fill amber" style="width:' + (w.unassigned / max * 100) + '%"></div></div><span class="cnt un" data-count="' + w.unassigned + '">' + w.unassigned + (w.unassigned === 1 ? " person" : " people") + '</span></div>';
+    if (!rows) rows = '<div class="empty-note">No one is in training yet.</div>';
     return '<div class="card wl" data-testid="workload">' + rows + '</div>';
   }
 
@@ -195,6 +195,14 @@
       '</div>';
   }
 
+  function getStarted() {
+    var noPeople = !state.people.length, noTrainers = !state.trainers.length;
+    if (!noPeople && !noTrainers) return "";
+    return '<div class="card getstarted" data-testid="get-started"><h2>Get started</h2><div class="small muted" style="margin:3px 0 10px">Set up your crew in two quick steps. Everything is saved on this device.</div><div class="gs-btns">' +
+      (noPeople ? '<button type="button" class="btn primary" data-tab="add">＋ Add your first person</button>' : '') +
+      (noTrainers ? '<button type="button" class="btn ' + (noPeople ? "ghost" : "primary") + '" data-action="open-trainers">Add trainers</button>' : '') + '</div></div>';
+  }
+
   function dashboard() {
     var hc = K.headcount(state, today());
     var past = state.people.filter(function (p) { return matchesFilterName(p, "past"); }).length;
@@ -206,16 +214,16 @@
       var sa = K.isStalling(a, today(), S()) ? 0 : 1, sb = K.isStalling(b, today(), S()) ? 0 : 1;
       return sa - sb;
     });
-    return '<div style="display:flex;justify-content:space-between;align-items:center;margin:0 4px 12px"><div class="small muted">As of ' + esc(K.fmtDate(today())) + ' · For <b style="color:#0f172a">Christian</b></div></div>' +
+    return '<div style="display:flex;justify-content:space-between;align-items:center;margin:0 4px 12px"><div class="small muted">As of ' + esc(K.fmtDate(today())) + '</div></div>' +
+      getStarted() +
       '<div class="card head" data-testid="headcount"><div class="big" data-testid="in-training">' + hc.inTraining + '</div><div><div class="t1">in training</div><div class="t2">now, including new hires</div></div><div class="new"><b data-testid="new-month">' + hc.newThisMonth + '</b><span>new this month</span></div></div>' +
       attentionStrip() +
       '<div class="filters"><button type="button" class="btn ghost" id="filter-btn" data-action="open-filter" aria-haspopup="dialog">Filter: ' + esc(filterLabel()) + ' ▾</button>' + (ui.filter !== "all" ? '<button type="button" class="linkbtn" data-action="filter" data-filter="all">Clear</button>' : "") + '</div>' +
       '<div class="sec"><h2>Team</h2><span class="hint">' + list.length + ' shown</span></div>' +
-      (!state.people.length ? '<div class="card empty-note">No one is in training yet. <button type="button" class="linkbtn" data-tab="add">Add the first person</button></div>' : list.length ? list.map(personCard).join("") : '<div class="card empty-note">Nobody matches this filter. <button type="button" class="linkbtn" data-action="filter" data-filter="all">Show everyone</button></div>') +
+      (!state.people.length ? '<div class="card empty-note">No one is in training yet. <button type="button" class="linkbtn" data-tab="add">Add your first person</button></div>' : list.length ? list.map(personCard).join("") : '<div class="card empty-note">Nobody matches this filter. <button type="button" class="linkbtn" data-action="filter" data-filter="all">Show everyone</button></div>') +
       '<div class="sec"><h2>Trainer workload</h2><span class="hint">Overloaded at ' + S().overloadAt + '+</span></div>' + workloadCard() +
       settingsCard() +
-      '<div class="foot">Sample data. Changes stay on this device.<br>' +
-      (ui.confirmReset ? 'Reset to the sample data? <button type="button" class="linkbtn" data-action="reset-yes">Yes, reset</button> · <button type="button" class="linkbtn" data-action="reset-no">Keep my changes</button>' : '<button type="button" class="linkbtn" data-action="reset">Reset sample data</button>') + '</div>';
+      '<div class="foot">Saved on this device.</div>';
   }
   function filterOptions() {
     var hc = K.headcount(state, today());
@@ -230,7 +238,14 @@
     if (!ui.settingsOpen) return '<div class="foot" style="margin-top:18px"><button type="button" class="linkbtn" data-action="toggle-settings">Settings</button></div>';
     var s = S();
     function f(id, label, val, step) { return '<div class="field"><label for="' + id + '">' + label + '</label><input class="inp" id="' + id + '" type="number" min="1" step="' + step + '" value="' + val + '" data-setting="' + id + '"></div>'; }
-    return '<div class="sec"><h2>Training path</h2><span class="hint">Default path, editable</span></div>' +
+    var tl = state.trainers.length ? state.trainers.map(function (t, i) {
+      var n = state.people.filter(function (p) { return p.trainer === t; }).length;
+      if (ui.removeTrainer === t) return '<div class="trow" data-trainer-row="' + esc(t) + '"><span class="small">Remove <b>' + esc(t) + '</b>?' + (n ? ' ' + n + (n === 1 ? ' person becomes' : ' people become') + ' Unassigned.' : '') + '</span><span><button type="button" class="btn danger sm" data-action="remove-trainer-yes" data-idx="' + i + '">Yes, remove</button> <button type="button" class="btn quiet sm" data-action="remove-trainer-no">Cancel</button></span></div>';
+      return '<div class="trow" data-trainer-row="' + esc(t) + '"><span class="tnm">' + esc(t) + '</span><button type="button" class="btn quiet sm" data-action="remove-trainer" data-idx="' + i + '" aria-label="Remove ' + esc(t) + '">Remove</button></div>';
+    }).join("") : '<div class="small muted" style="padding:6px 0">No trainers yet. Add the people who train your crew.</div>';
+    var trainersCard = '<div class="sec"><h2>Trainers</h2><span class="hint">' + state.trainers.length + '</span></div>' +
+      '<div class="card set" data-testid="trainers-card">' + tl + '<div class="trainer-add"><input class="inp" id="new-trainer" aria-label="New trainer name" placeholder="Trainer name" autocomplete="off"><button type="button" class="btn primary sm" data-action="add-trainer">Add</button></div><div class="err-msg" id="trainer-msg" role="alert"></div></div>';
+    return trainersCard + '<div class="sec"><h2>Training path</h2><span class="hint">Default path, editable</span></div>' +
       '<div class="card set" data-testid="settings"><span class="tag">Default path, editable</span><br><b>Order:</b> Dishes → Buns → Fryer → Grill → Front close → Closing procedures.<br><b>Levels:</b> 1 Learning · 2 Assisted · 3 Solo on slow shifts (Solo close) · 4 Rush-ready / Signed off.<br><b>Target:</b> ' + s.targetWeeks + ' weeks overall · <b>Hard limit:</b> ' + s.ceilingWeeks + ' weeks, never exceeded.<br><b>Stalling:</b> no level change on an item for ' + s.stallWeeks + '+ weeks.<br><span style="color:#94a3b8">Editable defaults, not an official company policy.</span>' +
       '<div class="setgrid">' + f("targetWeeks", "Target (weeks)", s.targetWeeks, "0.5") + f("ceilingWeeks", "Hard limit (weeks)", s.ceilingWeeks, "0.5") + f("stallWeeks", "Stalling after (weeks)", s.stallWeeks, "0.5") + f("overloadAt", "Overloaded at (trainees)", s.overloadAt, "1") + '</div><div style="margin-top:10px;text-align:right"><button type="button" class="linkbtn" data-action="toggle-settings">Hide settings</button></div></div>';
   }
@@ -275,7 +290,7 @@
       '<div class="sec"><h2>Stations</h2><span class="hint">Bar = progress to signed off</span></div>' + tracks +
       '<div class="sec"><h2>Notes log</h2></div>' +
       '<div class="card track-card"><textarea class="inp" id="log-note" aria-label="New note"></textarea><div class="lbl" style="margin-top:8px">Quick phrases</div>' + phraseChips("log") +
-      '<div class="two" style="margin-top:10px"><div class="field"><label for="log-trainer">Trainer</label><select class="inp" id="log-trainer">' + state.trainers.map(function (t) { return '<option' + (t === p.trainer ? " selected" : "") + '>' + esc(t) + '</option>'; }).join("") + '</select></div>' +
+      '<div class="two" style="margin-top:10px"><div class="field"><label for="log-trainer">Trainer</label><select class="inp" id="log-trainer"><option value="">Unassigned</option>' + state.trainers.map(function (t) { return '<option' + (t === p.trainer ? " selected" : "") + '>' + esc(t) + '</option>'; }).join("") + '</select></div>' +
       '<div class="field"><label for="log-item">Station</label><select class="inp" id="log-item"><option value="">General</option>' + K.ITEMS.map(function (it) { return '<option value="' + it.key + '">' + esc(it.name) + '</option>'; }).join("") + '</select></div></div>' +
       '<div style="margin-top:10px;display:flex;justify-content:flex-end"><button type="button" class="btn primary sm" data-action="add-note" data-id="' + p.id + '">Save note</button></div>' +
       '<div class="log" data-testid="notes-log" style="margin-top:8px">' + (notes.length ? notes.map(function (n) { return '<div class="le"><div class="ld">' + esc(K.fmtDate(n.date)) + ' · ' + esc(n.trainer) + (n.item ? " · " + esc(K.item(n.item).name) : "") + '</div><div class="lt">' + esc(n.text) + '</div></div>'; }).join("") : '<div class="small muted" style="padding:8px 0">No notes yet.</div>') + '</div></div>' +
@@ -317,9 +332,9 @@
       '<div class="card akpi"><div class="n">' + hc.stalling + '</div><div class="l">Stalling on at least one item</div></div>' +
       '</div>' +
       '<div class="sec"><h2>Station readiness</h2><span class="hint">Tap a name for details</span></div>' +
-      '<div class="card gridwrap" data-testid="readiness"><table><thead><tr><th>Person</th>' + K.ITEMS.map(function (it) { return '<th>' + esc(it.short === "FC" ? "Front close" : it.short === "CP" ? "Closing proc." : it.name) + '</th>'; }).join("") + '</tr></thead><tbody>' + rows + '</tbody></table>' +
-      '<div class="legend"><span>✓ Learned (Rush-ready / Signed off)</span><span>1–3 Learning (level)</span><span>· Not started</span><span>Amber / red ring = stalling</span></div></div>' +
-      '<div class="sec"><h2>Average weeks to sign-off by item</h2><span class="hint">Fully trained people</span></div><div class="card avg">' + perItem + '</div>' +
+      (!state.people.length ? '<div class="card empty-note" data-testid="readiness">No one to show yet. <button type="button" class="linkbtn" data-tab="add">Add your first person</button></div>' : '<div class="card gridwrap" data-testid="readiness"><table><thead><tr><th>Person</th>' + K.ITEMS.map(function (it) { return '<th>' + esc(it.short === "FC" ? "Front close" : it.short === "CP" ? "Closing proc." : it.name) + '</th>'; }).join("") + '</tr></thead><tbody>' + rows + '</tbody></table>' +
+      '<div class="legend"><span>✓ Learned (Rush-ready / Signed off)</span><span>1–3 Learning (level)</span><span>· Not started</span><span>Amber / red ring = stalling</span></div></div>') +
+      '<div class="sec"><h2>Average weeks to sign-off by item</h2><span class="hint">Fully trained people</span></div><div class="card avg">' + (state.people.length ? perItem : '<div class="empty-note">Averages show up once people are in training.</div>') + '</div>' +
       '<div class="sec"><h2>Trainer workload</h2><span class="hint">Overloaded at ' + S().overloadAt + '+</span></div>' + workloadCard();
   }
 
@@ -394,6 +409,7 @@
     var opts = w.list.map(function (t) {
       return '<button type="button" class="opt ' + (t.name === current ? "cur" : "") + '" data-action="pick-trainer" data-trainer="' + esc(t.name) + '"><span><span class="on">' + esc(t.name) + '</span><span class="s small muted" style="display:block">' + (t.name === current ? "Current trainer" : "Tap to assign") + '</span></span><span class="cnt ' + (t.overloaded ? "over" : "") + '">' + t.count + (t.overloaded ? " · Overloaded" : t.count === 1 ? " trainee" : " trainees") + '</span></button>';
     }).join("");
+    if (!w.list.length) opts = '<div class="small muted" style="padding:8px 2px">No trainers yet. Add trainers in Settings.</div>' + opts;
     opts += '<button type="button" class="opt ' + (!current ? "cur" : "") + '" data-action="pick-trainer" data-trainer=""><span class="on">Unassigned</span><span class="cnt un">' + w.unassigned + '</span></button>';
     if (!sheetWasOpen) { sheetOpener = document.activeElement; sheetWasOpen = true; }
     var hadFocusInside = overlay.contains(document.activeElement);
@@ -446,7 +462,7 @@
     renderSheet();
     if (drafts) restoreDrafts(drafts);
   }
-  function go(view) { ui.openItem = null; ui.view = view; ui.confirmDelete = false; ui.confirmReset = false; render(); window.scrollTo(0, 0); }
+  function go(view) { ui.openItem = null; ui.view = view; ui.confirmDelete = false; ui.removeTrainer = null; render(); window.scrollTo(0, 0); }
 
   /* ---------- actions ---------- */
   function setLevel(p, key, lvl) {
@@ -486,6 +502,17 @@
       state.people.push(np);
       save(); form = null; ui.filter = "all"; go("dashboard"); toast(np.name + " added");
     }
+  }
+
+  function addTrainer() {
+    var inp = document.getElementById("new-trainer"); var msg = document.getElementById("trainer-msg");
+    var name = inp ? inp.value.trim().replace(/\s+/g, " ") : "";
+    function bad(m) { if (msg) msg.textContent = m; if (inp) inp.focus(); }
+    if (!name) return bad("Enter the trainer's name.");
+    if (name.length < 2) return bad("Name is too short.");
+    if (state.trainers.some(function (x) { return x.toLowerCase() === name.toLowerCase(); })) return bad("That trainer is already on the list.");
+    state.trainers.push(name); save(); rerender(); toast(name + " added");
+    var again = document.getElementById("new-trainer"); if (again) again.focus({ preventScroll: true });
   }
 
   document.addEventListener("click", function (ev) {
@@ -548,16 +575,26 @@
       var pn = person(id); var ta = document.getElementById("log-note");
       if (!ta.value.trim()) { toast("Write a note or tap a phrase first"); return; }
       pn.notes = pn.notes || [];
-      pn.notes.push({ date: today(), trainer: document.getElementById("log-trainer").value, item: document.getElementById("log-item").value, text: ta.value.trim() });
+      pn.notes.push({ date: today(), trainer: document.getElementById("log-trainer").value || "Unassigned", item: document.getElementById("log-item").value, text: ta.value.trim() });
       save(); rerender(); toast("Note saved");
     }
     else if (a === "delete") { ui.confirmDelete = true; render(); }
     else if (a === "delete-no") { ui.confirmDelete = false; render(); }
     else if (a === "delete-yes") { state.people = state.people.filter(function (x) { return x.id !== id; }); save(); ui.confirmDelete = false; go("dashboard"); toast("Person removed"); }
     else if (a === "toggle-settings") { ui.settingsOpen = !ui.settingsOpen; rerender(); }
-    else if (a === "reset") { ui.confirmReset = true; render(); }
-    else if (a === "reset-no") { ui.confirmReset = false; render(); }
-    else if (a === "reset-yes") { state = K.sampleState(); save(); ui.confirmReset = false; ui.filter = "all"; render(); toast("Sample data restored"); }
+    else if (a === "open-trainers") { ui.sheet = null; ui.settingsOpen = true; if (ui.view !== "dashboard") { ui.view = "dashboard"; } render(); var nt = document.getElementById("new-trainer"); if (nt) { nt.scrollIntoView({ block: "center" }); nt.focus({ preventScroll: true }); } }
+    else if (a === "add-trainer") { addTrainer(); }
+    else if (a === "remove-trainer") { ui.removeTrainer = state.trainers[Number(t.getAttribute("data-idx"))]; rerender(); }
+    else if (a === "remove-trainer-no") { ui.removeTrainer = null; rerender(); }
+    else if (a === "remove-trainer-yes") {
+      var rn = state.trainers[Number(t.getAttribute("data-idx"))];
+      state.trainers = state.trainers.filter(function (x) { return x !== rn; });
+      state.people.forEach(function (pp2) {
+        if (pp2.trainer === rn) pp2.trainer = "";
+        K.ITEMS.forEach(function (it2) { if (pp2.items[it2.key].trainer === rn) pp2.items[it2.key].trainer = ""; });
+      });
+      ui.removeTrainer = null; save(); rerender(); toast(rn + " removed");
+    }
   });
 
   document.getElementById("hdr-add").addEventListener("click", function () { ui.editId = null; form = null; go("add"); });
@@ -586,9 +623,10 @@
     trapSheetTab(ev);
     if (ev.key === "Escape" && ui.sheet) { ui.sheet = null; renderSheet(); }
     if (ev.key === "Enter" && ev.target.id === "f-name") { ev.preventDefault(); saveForm(); }
+    if (ev.key === "Enter" && ev.target.id === "new-trainer") { ev.preventDefault(); addTrainer(); }
   });
 
   render();
-  if (loadFailed) toast("Saved data couldn't be read, so sample data is showing.");
+  if (loadFailed) toast("Saved data couldn't be read, so the tracker is starting fresh.", null, 8000);
   window.KTTApp = { getState: function () { return clone(state); } };
 })();
