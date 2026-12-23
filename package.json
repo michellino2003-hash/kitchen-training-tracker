@@ -1,0 +1,24 @@
+{
+  "name": "kitchen-crew-tracker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Kitchen Crew Tracker — shared kitchen training roster for restaurant managers and trainers.",
+  "scripts": {
+    "dev": "env -u DATABASE_URL next dev --hostname 127.0.0.1 --port 3000",
+    "build": "cp lib/logic.js public/logic.js && next build && node scripts/migrate.mjs",
+    "start": "env -u DATABASE_URL next start --hostname 127.0.0.1 --port 3000",
+    "test": "node --test tests/logic.test.js",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "next": "^15.5.31",
+    "pg": "^8.23.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "playwright": "^1.66.1"
+  }
+}
