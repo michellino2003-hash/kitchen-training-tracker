@@ -1,0 +1,9 @@
+node_modules/
+.next/
+.pglite/
+.env
+.env.*
+*.log
+playwright-report/
+test-results/
+.DS_Store
