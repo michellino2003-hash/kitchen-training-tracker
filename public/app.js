@@ -8,6 +8,7 @@
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
   function normalizeState(s) {
     if (!s || !K.isValidState(s)) return K.blankState();
+    s.people = s.people.filter(function (p) { return safeId(p.id); });
     s.people.forEach(function (p) {
       p.history = p.history || [];
       p.notes = p.notes || [];
@@ -69,6 +70,10 @@
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ state: snapshot, revision: expected, action: action })
     });
+    if (got.res.status === 429) {
+      saveFailed = true;
+      throw new Error("rate");
+    }
     if (got.res.status === 409 && got.data) {
       applyDoc(got.data);
       saveFailed = false;
@@ -91,6 +96,7 @@
   var form = null;
 
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function safeId(id) { return /^[A-Za-z0-9_-]{1,80}$/.test(String(id || "")) ? String(id) : ""; }
   function initials(n) { return n ? n.split(" ").map(function (x) { return x[0]; }).join("").slice(0, 2).toUpperCase() : "?"; }
   function person(id) { return state.people.filter(function (p) { return p.id === id; })[0]; }
   function today() { return K.todayISO(); }
@@ -148,15 +154,15 @@
     if (key ? !K.stationNeedsIntervention(p, key, today(), S()) : !K.needsIntervention(p, today(), S())) return "";
     var gap = K.interventionGap(p, key);
     return '<div class="intervene" data-testid="intervention-banner"><div><b>Intervention: assign trainer · fix: ' + esc(gap) + '</b></div>' +
-      '<button type="button" class="btn hot sm" data-action="reassign" data-id="' + p.id + '">Reassign</button></div>';
+      '<button type="button" class="btn hot sm" data-action="reassign" data-id="' + esc(p.id) + '">Reassign</button></div>';
   }
 
   function shiftChecks(p, itemKey) {
     return '<div class="checks" data-testid="shift-checks">' +
       K.SHIFT_CHECKS.map(function (label) {
-        return '<button type="button" class="btn quiet sm" data-action="shift-check" data-id="' + p.id + '" data-item="' + esc(itemKey || "") + '" data-check="' + esc(label) + '">' + esc(label) + "</button>";
+        return '<button type="button" class="btn quiet sm" data-action="shift-check" data-id="' + esc(p.id) + '" data-item="' + esc(itemKey || "") + '" data-check="' + esc(label) + '">' + esc(label) + "</button>";
       }).join("") +
-      '<input class="inp check-note" data-check-note="' + p.id + '" aria-label="Optional check-off note" placeholder="Optional note">' +
+      '<input class="inp check-note" data-check-note="' + esc(p.id) + '" aria-label="Optional check-off note" placeholder="Optional note">' +
       "</div>";
   }
 
@@ -191,8 +197,8 @@
     var flag = o.key === "limit" ? "limit" : o.key === "past" ? "past" : "";
     var newTag = p.role === "New hire" && p.startDate.slice(0, 7) === today().slice(0, 7) ? " · new this month" : "";
     var focus = K.item(K.focusStationKey(p));
-    return '<article class="card person ' + flag + '" data-person="' + p.id + '" data-name="' + esc(p.name) + '">' +
-      '<div role="button" tabindex="0" class="p-open" data-action="open" data-id="' + p.id + '" aria-label="Open profile for ' + esc(p.name) + '">' +
+    return '<article class="card person ' + flag + '" data-person="' + esc(p.id) + '" data-name="' + esc(p.name) + '">' +
+      '<div role="button" tabindex="0" class="p-open" data-action="open" data-id="' + esc(p.id) + '" aria-label="Open profile for ' + esc(p.name) + '">' +
       '<div class="h1"><div class="nm">' + esc(p.name) + '</div><span class="role">' + esc(p.role) + newTag + '</span></div>' +
       overallBlock(p, true) +
       (focus ? '<div class="focusline">Focus station · ' + esc(focus.name) + '</div>' : "") +
@@ -200,8 +206,8 @@
       cardAlert(p) +
       '<div class="cfoot"><span class="ctr">' + (p.trainer ? '<span class="lbl2">Trainer</span> <span data-testid="trainer-name">' + esc(p.trainer) + '</span>' : '<span class="none" data-testid="trainer-name">No trainer</span>') + '</span>' +
       '<span class="cacts">' +
-      (K.isFullyTrained(p) ? "" : '<button type="button" class="btn sm ghost" data-action="reassign" data-id="' + p.id + '">' + (p.trainer ? "Reassign" : "Assign trainer") + '</button>') +
-      '<button type="button" class="btn sm primary" data-action="brief" data-id="' + p.id + '">Brief</button></span></div></article>';
+      (K.isFullyTrained(p) ? "" : '<button type="button" class="btn sm ghost" data-action="reassign" data-id="' + esc(p.id) + '">' + (p.trainer ? "Reassign" : "Assign trainer") + '</button>') +
+      '<button type="button" class="btn sm primary" data-action="brief" data-id="' + esc(p.id) + '">Brief</button></span></div></article>';
   }
 
   function workloadCard() {
@@ -249,8 +255,8 @@
     return '<div class="sec" style="margin-top:16px"><h2>Needs attention</h2><span class="hint">' + (rows.length + over.length) + '</span></div>' +
       '<div class="card attn" data-testid="attention">' +
       rows.map(function (r) {
-        return '<div class="ar"><button type="button" class="ar-open" data-action="open" data-id="' + r.p.id + '"><span class="dot ' + (r.urgent ? "red" : "amber") + '"></span><span><span class="n">' + esc(r.p.name) + '</span><span class="s">' + esc(r.bits.join(" · ")) + '</span></span></button>' +
-          '<button type="button" class="btn sm ' + (r.urgent || !r.p.trainer ? "hot" : "ghost") + '" data-action="reassign" data-id="' + r.p.id + '">' + (r.p.trainer ? "Reassign" : "Assign") + '</button></div>';
+        return '<div class="ar"><button type="button" class="ar-open" data-action="open" data-id="' + esc(r.p.id) + '"><span class="dot ' + (r.urgent ? "red" : "amber") + '"></span><span><span class="n">' + esc(r.p.name) + '</span><span class="s">' + esc(r.bits.join(" · ")) + '</span></span></button>' +
+          '<button type="button" class="btn sm ' + (r.urgent || !r.p.trainer ? "hot" : "ghost") + '" data-action="reassign" data-id="' + esc(r.p.id) + '">' + (r.p.trainer ? "Reassign" : "Assign") + '</button></div>';
       }).join("") +
       over.map(function (t) { return '<div class="ar"><span class="ar-open" style="cursor:default"><span class="dot red"></span><span><span class="n">' + esc(t.name) + ' is overloaded</span><span class="s">' + t.count + ' trainees · consider moving one</span></span></span></div>'; }).join("") +
       '</div>';
@@ -351,36 +357,36 @@
         '<div class="top"><span class="sn">' + esc(it.name) + '</span><span class="pill ' + pillCls + '">' + (status === "Learned" ? "Learned" : status) + '</span>' +
         '<span class="pace ' + paceCls + '" data-pace="' + esc(pace.label) + '">' + esc(pace.label) + '</span></div>' +
         '<div class="mid"><div class="sbar" role="img" aria-label="' + esc(it.name) + ' progress to signed off ' + pct + '%"><div style="width:' + pct + '%;background:' + (st.level >= 4 ? "#16A34A" : "#1093D1") + '"></div></div><span class="bot">' + pct + '%</span>' +
-        '<div class="stepper"><button type="button" class="btn quiet" data-action="level" data-id="' + p.id + '" data-item="' + it.key + '" data-dir="-1" aria-label="Level down ' + esc(it.name) + '"' + (st.level <= 0 ? " disabled" : "") + '>-</button>' +
-        '<button type="button" class="btn quiet" data-action="level" data-id="' + p.id + '" data-item="' + it.key + '" data-dir="1" aria-label="Level up ' + esc(it.name) + '"' + (st.level >= 4 ? " disabled" : "") + '>+</button>' +
+        '<div class="stepper"><button type="button" class="btn quiet" data-action="level" data-id="' + esc(p.id) + '" data-item="' + it.key + '" data-dir="-1" aria-label="Level down ' + esc(it.name) + '"' + (st.level <= 0 ? " disabled" : "") + '>-</button>' +
+        '<button type="button" class="btn quiet" data-action="level" data-id="' + esc(p.id) + '" data-item="' + it.key + '" data-dir="1" aria-label="Level up ' + esc(it.name) + '"' + (st.level >= 4 ? " disabled" : "") + '>+</button>' +
         '<button type="button" class="btn quiet sm notes-toggle" data-action="toggle-item" data-item="' + it.key + '" aria-expanded="' + open + '" aria-label="' + (open ? "Hide" : "Show") + ' notes and levels for ' + esc(it.name) + '">' + (open ? "Hide notes" : (st.note ? "Notes saved" : "Notes")) + '</button></div></div>' +
         progressionPath(p, true) +
         interventionBanner(p, it.key) +
         (st.level < 4 && it.key === K.focusStationKey(p) ? shiftChecks(p, it.key) : "") +
         '<div class="cue-row">' + stationCuesBlock(it) + '</div>' +
-        (f ? '<div class="stallrow ' + f.tone + '" data-stall="' + it.key + '"><span class="pill ' + f.tone + '"><i></i>' + esc(f.label) + '</span>' + itemTr + '<button type="button" class="btn ghost sm" data-action="assign-item" data-id="' + p.id + '" data-item="' + it.key + '">Assign trainer for ' + esc(it.name) + '</button></div>' : (itemTr ? '<div class="stallrow plain">' + itemTr + '</div>' : "")) +
+        (f ? '<div class="stallrow ' + f.tone + '" data-stall="' + it.key + '"><span class="pill ' + f.tone + '"><i></i>' + esc(f.label) + '</span>' + itemTr + '<button type="button" class="btn ghost sm" data-action="assign-item" data-id="' + esc(p.id) + '" data-item="' + it.key + '">Assign trainer for ' + esc(it.name) + '</button></div>' : (itemTr ? '<div class="stallrow plain">' + itemTr + '</div>' : "")) +
         (open ? '<div class="more"><div class="levels">' + levels + '</div><div class="kv" style="margin-top:8px">Level ' + st.level + ' of 4' + (info.length ? ' · ' + esc(info.join(" · ")) : "") + '</div><div class="small muted def">100% = signed off (Level 4).</div>' +
-          '<div class="noterow"><input class="inp" data-note-input="' + it.key + '" aria-label="Struggling-at note for ' + esc(it.name) + '" value="' + esc(st.note) + '"><button type="button" class="btn ghost sm" data-action="save-item-note" data-id="' + p.id + '" data-item="' + it.key + '">Save note</button></div>' +
+          '<div class="noterow"><input class="inp" data-note-input="' + it.key + '" aria-label="Struggling-at note for ' + esc(it.name) + '" value="' + esc(st.note) + '"><button type="button" class="btn ghost sm" data-action="save-item-note" data-id="' + esc(p.id) + '" data-item="' + it.key + '">Save note</button></div>' +
           '<div class="lbl" style="margin-top:8px">Struggling at · tap a phrase to add it</div>' + phraseChips(it.key) + '</div>' : "") +
         '</div>';
     }).join("");
     var notes = (p.notes || []).slice().reverse();
     var hist = (p.history || []).slice().sort(function (a, b) { return a.date < b.date ? 1 : -1; });
     return '<div class="back"><button type="button" class="linkbtn" data-action="back">Back to team</button></div>' +
-      '<div class="card hero" data-person="' + p.id + '"><div class="h1"><div class="nm">' + esc(p.name) + '</div><span class="role">' + esc(p.role) + '</span></div>' +
+      '<div class="card hero" data-person="' + esc(p.id) + '"><div class="h1"><div class="nm">' + esc(p.name) + '</div><span class="role">' + esc(p.role) + '</span></div>' +
       handoffLine(p) +
       '<div class="meta"><div class="m"><div class="lbl">Start date</div><div class="v">' + esc(K.fmtDate(p.startDate)) + '</div></div><div class="m"><div class="lbl">Weeks in</div><div class="v">' + K.fmtWeeks(K.weeksInTraining(p, today())) + '</div></div><div class="m"><div class="lbl">Learned</div><div class="v">' + K.ITEMS.filter(function (it) { return p.items[it.key].level >= 4; }).length + ' of 6</div></div></div>' +
       overallBlock(p) + '</div>' +
-      '<div class="card deleg"><div class="tr"><span class="av ' + (p.trainer ? "has" : "") + '">' + initials(p.trainer) + '</span><div><div class="lbl">Assigned trainer</div><div class="tn ' + (p.trainer ? "" : "none") + '" data-testid="trainer-name">' + esc(p.trainer || "Unassigned") + '</div></div></div><div class="acts"><button type="button" class="btn primary sm" data-action="brief" data-id="' + p.id + '">Pre-rush brief</button><button type="button" class="btn ghost sm" data-action="reassign" data-id="' + p.id + '">' + (p.trainer ? "Reassign" : "Assign trainer") + '</button><button type="button" class="btn ghost sm" data-action="edit" data-id="' + p.id + '">Edit details</button></div></div>' +
+      '<div class="card deleg"><div class="tr"><span class="av ' + (p.trainer ? "has" : "") + '">' + initials(p.trainer) + '</span><div><div class="lbl">Assigned trainer</div><div class="tn ' + (p.trainer ? "" : "none") + '" data-testid="trainer-name">' + esc(p.trainer || "Unassigned") + '</div></div></div><div class="acts"><button type="button" class="btn primary sm" data-action="brief" data-id="' + esc(p.id) + '">Pre-rush brief</button><button type="button" class="btn ghost sm" data-action="reassign" data-id="' + esc(p.id) + '">' + (p.trainer ? "Reassign" : "Assign trainer") + '</button><button type="button" class="btn ghost sm" data-action="edit" data-id="' + esc(p.id) + '">Edit details</button></div></div>' +
       '<div class="sec"><h2>Stations</h2><span class="hint">Bar = progress to signed off</span></div>' + tracks +
       '<div class="sec"><h2>Notes log</h2></div>' +
       '<div class="card track-card"><textarea class="inp" id="log-note" aria-label="New note"></textarea><button type="button" class="linkbtn" data-action="toggle-phrases">Quick phrases</button>' + (ui.phrasesOpen ? phraseChips("log") : "") +
       '<div class="two" style="margin-top:10px"><div class="field"><label for="log-trainer">Trainer</label><select class="inp" id="log-trainer"><option value="">Unassigned</option>' + state.trainers.map(function (t) { return '<option' + (t === p.trainer ? " selected" : "") + '>' + esc(t) + '</option>'; }).join("") + '</select></div>' +
       '<div class="field"><label for="log-item">Station</label><select class="inp" id="log-item"><option value="">General</option>' + K.ITEMS.map(function (it) { return '<option value="' + it.key + '">' + esc(it.name) + '</option>'; }).join("") + '</select></div></div>' +
-      '<div style="margin-top:10px;display:flex;justify-content:flex-end"><button type="button" class="btn primary sm" data-action="add-note" data-id="' + p.id + '">Save note</button></div>' +
+      '<div style="margin-top:10px;display:flex;justify-content:flex-end"><button type="button" class="btn primary sm" data-action="add-note" data-id="' + esc(p.id) + '">Save note</button></div>' +
       '<div class="log" data-testid="notes-log" style="margin-top:8px">' + (notes.length ? notes.map(function (n) { return '<div class="le"><div class="ld">' + esc(K.fmtDate(n.date)) + ' · ' + esc(authorOf(n)) + (n.item ? " · " + esc(K.item(n.item).name) : "") + '</div><div class="lt">' + esc(n.text) + '</div></div>'; }).join("") : '<div class="small muted" style="padding:8px 0">No notes yet.</div>') + '</div></div>' +
       '<div class="sec"><h2>Level history</h2></div><div class="card track-card hist" data-testid="history">' + (hist.length ? hist.map(function (h) { return '<div class="le"><span>' + esc(K.item(h.item).name) + ': ' + esc(h.from ? K.levelName(h.item, h.from) : "Not started") + ' → ' + esc(K.levelName(h.item, h.to)) + (h.by ? " · " + esc(h.by) : "") + '</span><span class="muted">' + esc(K.fmtDate(h.date)) + '</span></div>'; }).join("") : '<div class="small muted">No level changes recorded yet.</div>') + '</div>' +
-      '<div style="margin-top:16px;text-align:center">' + (ui.confirmDelete ? '<span class="small">Remove ' + esc(p.name) + ' from the tracker? </span><button type="button" class="btn danger sm" data-action="delete-yes" data-id="' + p.id + '">Yes, remove</button> <button type="button" class="btn quiet sm" data-action="delete-no">Cancel</button>' : '<button type="button" class="btn danger sm" data-action="delete" data-id="' + p.id + '">Remove person</button>') + '</div>';
+      '<div style="margin-top:16px;text-align:center">' + (ui.confirmDelete ? '<span class="small">Remove ' + esc(p.name) + ' from the tracker? </span><button type="button" class="btn danger sm" data-action="delete-yes" data-id="' + esc(p.id) + '">Yes, remove</button> <button type="button" class="btn quiet sm" data-action="delete-no">Cancel</button>' : '<button type="button" class="btn danger sm" data-action="delete" data-id="' + esc(p.id) + '">Remove person</button>') + '</div>';
   }
 
   function coachingLoop() {
@@ -399,10 +405,10 @@
     var focusKey = K.focusStationKey(p);
     var focus = K.item(focusKey);
     var notes = (p.notes || []).slice().reverse().slice(0, 5);
-    return '<div class="brief" data-testid="brief-view" data-person="' + p.id + '">' +
-      '<div class="back brief-back"><button type="button" class="linkbtn" data-action="open" data-id="' + p.id + '">Full profile</button>' +
-      '<span class="brief-copy"><button type="button" class="btn ghost sm" data-action="copy-brief" data-id="' + p.id + '" data-testid="copy-brief">Copy brief link</button>' +
-      '<button type="button" class="btn ghost sm" data-action="copy-brief-text" data-id="' + p.id + '" data-testid="copy-brief-text">Copy brief text</button></span></div>' +
+    return '<div class="brief" data-testid="brief-view" data-person="' + esc(p.id) + '">' +
+      '<div class="back brief-back"><button type="button" class="linkbtn" data-action="open" data-id="' + esc(p.id) + '">Full profile</button>' +
+      '<span class="brief-copy"><button type="button" class="btn ghost sm" data-action="copy-brief" data-id="' + esc(p.id) + '" data-testid="copy-brief">Copy brief link</button>' +
+      '<button type="button" class="btn ghost sm" data-action="copy-brief-text" data-id="' + esc(p.id) + '" data-testid="copy-brief-text">Copy brief text</button></span></div>' +
       '<div class="card hero brief-hero"><div class="eyebrow">Pre-rush brief · 30-second handoff</div>' +
       '<div class="h1"><div class="nm">' + esc(p.name) + '</div><span class="pill ' + o.tone + '"><i></i>' + esc(o.label) + '</span></div>' +
       handoffLine(p) +
@@ -411,12 +417,12 @@
       '<div class="brief-meta"><div><div class="lbl">Focus station</div><div class="v">' + esc(focus ? focus.name : "Dishes") + '</div></div>' +
       '<div><div class="lbl">Trainer</div><div class="v" data-testid="trainer-name">' + esc(p.trainer || "Unassigned") + '</div></div>' +
       '<div><div class="lbl">Learned</div><div class="v">' + K.ITEMS.filter(function (it) { return p.items[it.key].level >= 4; }).length + ' of 6</div></div></div>' +
-      '<div class="field" style="margin-top:12px"><label for="focus-station">Current focus station</label><select class="inp" id="focus-station" data-focus-station="' + p.id + '">' +
+      '<div class="field" style="margin-top:12px"><label for="focus-station">Current focus station</label><select class="inp" id="focus-station" data-focus-station="' + esc(p.id) + '">' +
       K.ITEMS.map(function (it) { return '<option value="' + it.key + '"' + (it.key === focusKey ? " selected" : "") + '>' + esc(it.name) + "</option>"; }).join("") +
       "</select></div></div>" +
       '<div class="card brief-focus"><div class="lbl">Shift focus & rush watch-outs</div>' +
       '<textarea class="inp" id="shift-focus" data-testid="shift-focus" aria-label="Shift focus and rush watch-outs" placeholder="Example: Watch ticket times on Grill. Call every plate to Buns.">' + esc(p.shiftFocus || "") + "</textarea>" +
-      '<div class="brief-actions"><button type="button" class="btn primary sm" data-action="save-focus" data-id="' + p.id + '">Save shift focus</button></div></div>' +
+      '<div class="brief-actions"><button type="button" class="btn primary sm" data-action="save-focus" data-id="' + esc(p.id) + '">Save shift focus</button></div></div>' +
       '<div class="sec"><h2>Floor coaching loop</h2></div><div class="card brief-loop">' + coachingLoop() + "</div>" +
       '<div class="sec"><h2>Latest trainer handoff notes</h2><span class="hint">Last ' + Math.max(notes.length, 0) + "</span></div>" +
       '<div class="card track-card" data-testid="handoff-notes">' + (notes.length ? notes.map(function (n) {
@@ -437,7 +443,7 @@
     var ms = K.mostStalled(state, today());
     var hc = K.headcount(state, today());
     var rows = state.people.map(function (p) {
-      return '<tr data-person="' + p.id + '"><td><button type="button" class="linkbtn" style="padding:0;color:#0f172a;font-weight:700" data-action="open" data-id="' + p.id + '">' + esc(p.name.split(" ")[0] + " " + (p.name.split(" ").slice(-1)[0][0] || "") + ".") + '</button></td>' +
+      return '<tr data-person="' + esc(p.id) + '"><td><button type="button" class="linkbtn" style="padding:0;color:#0f172a;font-weight:700" data-action="open" data-id="' + esc(p.id) + '">' + esc(p.name.split(" ")[0] + " " + (p.name.split(" ").slice(-1)[0][0] || "") + ".") + '</button></td>' +
         K.ITEMS.map(function (it) {
           var st = p.items[it.key], status = K.statusOf(st.level), f = K.stall(p, it.key, today(), S());
           var c = status === "Learned" ? "learned" : status === "Learning" ? "learning" : "";
@@ -446,7 +452,7 @@
         }).join("") + '</tr>';
     }).join("");
     var cards = state.people.map(function (p) {
-      return '<div class="ready-card" data-person="' + p.id + '"><button type="button" class="linkbtn ready-name" data-action="open" data-id="' + p.id + '">' + esc(p.name) + "</button><div class=\"ready-grid\">" +
+      return '<div class="ready-card" data-person="' + esc(p.id) + '"><button type="button" class="linkbtn ready-name" data-action="open" data-id="' + esc(p.id) + '">' + esc(p.name) + "</button><div class=\"ready-grid\">" +
         K.ITEMS.map(function (it) {
           var st = p.items[it.key], status = K.statusOf(st.level), f = K.stall(p, it.key, today(), S());
           var c = status === "Learned" ? "learned" : status === "Learning" ? "learning" : "";
@@ -484,7 +490,7 @@
       '<div class="sec"><h2>Milestones · last 7 days</h2><span class="hint">' + d.milestones.length + '</span></div>' +
       '<div class="card dg-list" data-testid="milestones">' + (d.milestones.length ? d.milestones.map(function (m) {
         var txt = m.fullyTrained ? "Fully trained · all six signed off" : m.signoff ? "Signed off on " + m.item : "Leveled up on " + m.item + " to " + m.level;
-        return '<button type="button" class="dg-item" data-action="open" data-id="' + m.personId + '"><span><span class="n">' + esc(m.name) + '</span><span class="s" style="display:block">' + esc(txt) + '</span></span><span class="pill green">' + esc(K.fmtDate(m.date)) + '</span></button>';
+        return '<button type="button" class="dg-item" data-action="open" data-id="' + esc(m.personId) + '"><span><span class="n">' + esc(m.name) + '</span><span class="s" style="display:block">' + esc(txt) + '</span></span><span class="pill green">' + esc(K.fmtDate(m.date)) + '</span></button>';
       }).join("") : '<div class="empty-note">No level-ups or sign-offs recorded yet this week.</div>') + '</div>' +
       '<div class="sec"><h2>At risk</h2><span class="hint">' + d.risk.length + '</span></div>' +
       '<div class="card dg-list" data-testid="at-risk">' + (d.risk.length ? d.risk.map(function (r) {
@@ -492,7 +498,7 @@
         if (r.overall.key !== "track") bits.push(r.overall.label + " (week " + K.fmtWeeks(r.overall.weeks) + ")");
         r.stalls.forEach(function (f) { bits.push(f.label + " on " + f.name); });
         var tone = r.overall.key === "limit" || r.stalls.some(function (f) { return f.tone === "red"; }) ? "red" : "amber";
-        return '<div class="dg-item" style="flex-wrap:wrap"><button type="button" class="linkbtn" style="padding:0;text-align:left" data-action="open" data-id="' + r.personId + '"><span class="n" style="color:#0f172a">' + esc(r.name) + '</span><span class="s" style="display:block">' + esc(bits.join(" · ")) + ' · ' + esc(r.trainer || "Unassigned") + '</span></button><span style="display:flex;gap:6px;align-items:center"><span class="pill ' + tone + '"><i></i>' + (tone === "red" ? "Urgent" : "Watch") + '</span><button type="button" class="btn hot sm" data-action="reassign" data-id="' + r.personId + '">Reassign</button></span></div>';
+        return '<div class="dg-item" style="flex-wrap:wrap"><button type="button" class="linkbtn" style="padding:0;text-align:left" data-action="open" data-id="' + esc(r.personId) + '"><span class="n" style="color:#0f172a">' + esc(r.name) + '</span><span class="s" style="display:block">' + esc(bits.join(" · ")) + ' · ' + esc(r.trainer || "Unassigned") + '</span></button><span style="display:flex;gap:6px;align-items:center"><span class="pill ' + tone + '"><i></i>' + (tone === "red" ? "Urgent" : "Watch") + '</span><button type="button" class="btn hot sm" data-action="reassign" data-id="' + esc(r.personId) + '">Reassign</button></span></div>';
       }).join("") : '<div class="empty-note">No one is at risk this week.</div>') + '</div>' +
       '<div class="sec"><h2>Trainer load</h2><span class="hint">Overloaded at ' + S().overloadAt + '+</span></div>' + workloadCard();
   }
@@ -532,7 +538,7 @@
     if (ui.sheet.signoff) {
       var sp = person(ui.sheet.id);
       if (!sp) { ui.sheet = null; overlay.innerHTML = ""; return; }
-      overlay.innerHTML = '<div class="scrim" data-action="close-sheet"><div class="sheet" role="dialog" aria-modal="true" aria-label="Confirm sign-off" data-testid="signoff-sheet"><h3>Confirm sign-off</h3><div class="small muted">' + esc(sp.name) + " marked Solo through rush on " + esc(K.item(ui.sheet.item).name) + ". Sign off this station at Level 4?</div><div class=\"actions\"><button type=\"button\" class=\"btn ghost\" data-action=\"signoff-no\">Keep current level</button><button type=\"button\" class=\"btn primary\" data-action=\"signoff-yes\" data-id=\"" + sp.id + "\" data-item=\"" + ui.sheet.item + "\">Sign off</button></div></div></div>";
+      overlay.innerHTML = '<div class="scrim" data-action="close-sheet"><div class="sheet" role="dialog" aria-modal="true" aria-label="Confirm sign-off" data-testid="signoff-sheet"><h3>Confirm sign-off</h3><div class="small muted">' + esc(sp.name) + " marked Solo through rush on " + esc(K.item(ui.sheet.item).name) + ". Sign off this station at Level 4?</div><div class=\"actions\"><button type=\"button\" class=\"btn ghost\" data-action=\"signoff-no\">Keep current level</button><button type=\"button\" class=\"btn primary\" data-action=\"signoff-yes\" data-id=\"" + esc(sp.id) + "\" data-item=\"" + ui.sheet.item + "\">Sign off</button></div></div></div>";
       return;
     }
     if (ui.sheet.filter) {
@@ -696,7 +702,7 @@
     var p = person(id); if (!p) return;
     var key = itemKey && K.item(itemKey) ? itemKey : K.focusStationKey(p);
     var extra = "";
-    var noteEl = document.querySelector('[data-check-note="' + id + '"]');
+    var noteEl = document.querySelector('[data-check-note="' + safeId(id) + '"]');
     if (noteEl && noteEl.value.trim()) extra = " · " + noteEl.value.trim();
     p.notes = p.notes || [];
     p.notes.push({ date: today(), trainer: p.trainer || "Unassigned", item: key, text: check + extra, by: viewerName });
@@ -864,7 +870,7 @@
       if (me.data && me.data.name) viewerName = me.data.name;
       await reloadFromServer();
       var bid = briefIdFromUrl();
-      if (bid) { ui.personId = bid; ui.view = "brief"; }
+      if (bid && safeId(bid)) { ui.personId = bid; ui.view = "brief"; }
       booted = true;
       render();
     } catch (e) {

@@ -41,7 +41,7 @@ export async function PUT(request) {
         updatedBy: result.current.updatedBy,
       }, 409);
     }
-    return json({ error: result.error }, result.status);
+    return json({ error: result.error }, result.status || 400);
   }
   const activity = await recentActivity(docIdFor(identity));
   return json({
